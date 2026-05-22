@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
+venv_*/
+.venv*/
+
+# HuggingFace cache
+hf_cache/
+
+# Project data
+backend/output/
+backend/uploads/*.wav
+backend/uploads/*.mp3
+backend/uploads/*.webm
+
+# Binaries
+ffmpeg.exe
+backend/ffmpeg.exe
+
+# Test artifacts
+_test_*
+_gen.py
+_gen_test_audio.py
+_backup/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo

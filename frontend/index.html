@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>会议记录工具 - 智能说话人分离</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+font-family: "Microsoft YaHei", -apple-system, sans-serif;
+background: #0f0f1a;
+color: #e0e0e0;
+min-height: 100vh;
+}
+.header {
+background: linear-gradient(135deg, #1a1a3e 0%, #2d1b4e 100%);
+padding: 32px 40px;
+border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.header h1 { font-size: 28px; color: #fff; letter-spacing: 2px; }
+.header h1 span { color: #7c6df0; }
+.header p { color: #888; margin-top: 6px; font-size: 14px; }
+.container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
+
+/* Input toggle */
+.input-toggle {
+display: flex; gap: 12px; margin-bottom: 20px;
+}
+.toggle-btn {
+flex: 1; padding: 16px; border: 2px solid rgba(255,255,255,0.1); border-radius: 14px;
+cursor: pointer; text-align: center; transition: all 0.3s;
+background: #1a1a2e; color: #888; font-size: 16px; font-weight: 600;
+}
+.toggle-btn:hover { border-color: rgba(124,109,240,0.3); }
+.toggle-btn.active { border-color: #7c6df0; background: rgba(124,109,240,0.12); color: #fff; }
+.toggle-btn .icon { font-size: 28px; display: block; margin-bottom: 6px; }
+.toggle-btn .sub { font-size: 12px; font-weight: normal; color: #666; margin-top: 4px; }
+
+.upload-area {
+background: linear-gradient(135deg, #1a1a2e, #16213e);
+border: 2px dashed rgba(124, 109, 240, 0.3);
+border-radius: 20px;
+padding: 60px 40px;
+text-align: center;
+cursor: pointer;
+transition: all 0.3s;
+margin-bottom: 24px;
+}
+.upload-area:hover, .upload-area.dragover {
+border-color: #7c6df0;
+background: rgba(124, 109, 240, 0.08);
+transform: translateY(-2px);
+}
+.upload-icon { font-size: 48px; margin-bottom: 16px; }
+.upload-area h3 { font-size: 18px; color: #ccc; }
+.upload-area p { color: #666; font-size: 13px; margin-top: 8px; }
+.upload-area input { display: none; }
+.upload-area .formats { color: #555; font-size: 12px; margin-top: 12px; }
+
+/* Record area */
+.record-area {
+display: none;
+background: linear-gradient(135deg, #1a1a2e, #16213e);
+border: 2px solid rgba(124, 109, 240, 0.3);
+border-radius: 20px;
+padding: 40px;
+text-align: center;
+margin-bottom: 24px;
+transition: all 0.3s;
+}
+.record-area.active { display: block; }
+.record-area.recording { border-color: #ff4444; box-shadow: 0 0 30px rgba(255,68,68,0.15); }
+
+.record-btn-wrap { position: relative; display: inline-block; margin-bottom: 20px; }
+.record-btn {
+width: 90px; height: 90px; border-radius: 50%; border: 4px solid #7c6df0;
+background: rgba(124,109,240,0.15); cursor: pointer; transition: all 0.3s;
+font-size: 36px; color: #7c6df0; display: flex; align-items: center; justify-content: center;
+}
+.record-btn:hover { transform: scale(1.05); }
+.record-btn.recording { border-color: #ff4444; background: rgba(255,68,68,0.15); color: #ff4444; animation: pulse 1.2s infinite; }
+@keyframes pulse {
+0%, 100% { box-shadow: 0 0 0 0 rgba(255,68,68,0.4); }
+50% { box-shadow: 0 0 0 20px rgba(255,68,68,0); }
+}
+
+.record-timer { font-size: 36px; font-weight: bold; color: #fff; font-family: monospace; margin-bottom: 6px; }
+.record-timer.recording { color: #ff4444; }
+.record-status { font-size: 14px; color: #888; }
+
+.volume-bar-wrap {
+width: 200px; height: 6px; background: #2a2a3e; border-radius: 3px; overflow: hidden;
+margin: 16px auto 0;
+}
+.volume-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #7c6df0, #a78bfa); border-radius: 3px; transition: width 0.1s; }
+.volume-bar.recording { background: linear-gradient(90deg, #ff4444, #ff6666); }
+
+.record-hint { font-size: 12px; color: #555; margin-top: 16px; }
+
+/* common */
+.panel-area { display: none; }
+.panel-area.active { display: block; }
+
+.status-bar {
+display: none;
+background: #1a1a2e;
+border-radius: 12px;
+padding: 20px 24px;
+margin-bottom: 20px;
+border-left: 4px solid #7c6df0;
+}
+.status-bar.active { display: block; }
+.status-bar .status-text { font-size: 15px; color: #aaa; }
+.status-bar .status-text .highlight { color: #7c6df0; font-weight: bold; }
+.progress-wrap { margin-top: 12px; height: 4px; background: #2a2a3e; border-radius: 4px; overflow: hidden; }
+.progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #7c6df0, #a78bfa); border-radius: 4px; transition: width 0.5s; }
+
+.result-area { display: none; }
+.result-area.active { display: block; }
+
+.result-tabs {
+display: flex; gap: 12px; border-bottom: 1px solid rgba(255,255,255,0.06);
+padding-bottom: 12px; margin-bottom: 20px; flex-wrap: wrap;
+}
+.tab-btn {
+padding: 10px 24px; border: none; border-radius: 8px; cursor: pointer;
+font-size: 14px; font-weight: 600; transition: all 0.2s;
+background: transparent; color: #666;
+}
+.tab-btn.active { background: #7c6df0; color: #fff; }
+.tab-btn:hover:not(.active) { background: rgba(124,109,240,0.1); color: #aaa; }
+
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+.stats-grid {
+display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+gap: 12px; margin-bottom: 24px;
+}
+.stat-card {
+background: #1a1a2e; border-radius: 12px; padding: 18px 20px; text-align: center;
+}
+.stat-card .stat-value { font-size: 28px; font-weight: bold; color: #7c6df0; }
+.stat-card .stat-label { font-size: 12px; color: #666; margin-top: 4px; }
+
+.speaker-card {
+background: #1a1a2e; border-radius: 12px; padding: 16px 20px; margin-bottom: 10px;
+border-left: 4px solid;
+}
+.speaker-card .speaker-name { font-weight: bold; font-size: 15px; }
+.speaker-card .speaker-stats { font-size: 12px; color: #666; margin-top: 4px; }
+.speaker-card .speaker-text { font-size: 13px; color: #999; margin-top: 6px; line-height: 1.6; }
+
+.transcript-item {
+display: flex; gap: 12px; padding: 10px 0;
+border-bottom: 1px solid rgba(255,255,255,0.04);
+}
+.transcript-item:last-child { border-bottom: none; }
+.transcript-time { font-size: 11px; color: #555; min-width: 70px; padding-top: 2px; font-family: monospace; }
+.transcript-speaker {
+font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 4px;
+min-width: 70px; text-align: center; height: fit-content; color: #fff;
+}
+.transcript-text { font-size: 14px; line-height: 1.7; color: #ccc; flex: 1; }
+
+.summary-box {
+background: linear-gradient(135deg, #1a1a2e, #1e1a35);
+border-radius: 16px; padding: 28px 32px; line-height: 1.9;
+}
+.summary-box h3 { color: #7c6df0; margin-top: 20px; margin-bottom: 8px; font-size: 16px; }
+.summary-box h3:first-child { margin-top: 0; }
+.summary-box ul { padding-left: 20px; }
+.summary-box li { margin-bottom: 6px; color: #bbb; }
+.summary-box p { color: #bbb; }
+
+.fulltext-box {
+background: #1a1a2e; border-radius: 12px; padding: 20px 24px;
+font-size: 13px; line-height: 1.8; color: #999; white-space: pre-wrap; font-family: inherit;
+max-height: 500px; overflow-y: auto;
+}
+.fulltext-box .speaker-tag { color: #7c6df0; font-weight: bold; }
+
+.no-data { text-align: center; color: #555; padding: 60px 0; font-size: 15px; }
+
+.btn-download {
+display: inline-block; padding: 8px 20px; border-radius: 8px;
+background: #7c6df0; color: #fff; border: none; cursor: pointer;
+font-size: 13px; font-weight: 600; margin-top: 8px; transition: all 0.2s;
+}
+.btn-download:hover { background: #6a5cd8; transform: translateY(-1px); }
+
+footer { text-align: center; color: #444; font-size: 12px; padding: 32px 0; }
+
+@media (max-width: 768px) {
+.header { padding: 20px; }
+.header h1 { font-size: 22px; }
+.upload-area { padding: 32px 20px; }
+.stats-grid { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+<h1>🎙️ <span>会议</span>记录工具</h1>
+<p>实时录音 / 上传文件 → 按音色区分发言人 → 生成会议纪要</p>
+</div>
+
+<div class="container">
+
+<div class="input-toggle">
+<div class="toggle-btn active" id="toggleRecord" onclick="switchInput('record')">
+<span class="icon">🎤</span> 实时录音
+<span class="sub">用麦克风直接录制</span>
+</div>
+<div class="toggle-btn" id="toggleUpload" onclick="switchInput('upload')">
+<span class="icon">📁</span> 上传文件
+<span class="sub">导入已有的录音文件</span>
+</div>
+</div>
+
+<div class="panel-area active" id="panel-record">
+<div class="record-area active" id="recordArea">
+<div class="record-btn-wrap">
+<button class="record-btn" id="recordBtn" onclick="toggleRecording()">🎤</button>
+</div>
+<div class="record-timer" id="recordTimer">00:00</div>
+<div class="record-status" id="recordStatus">点击开始录音</div>
+<div class="volume-bar-wrap">
+<div class="volume-bar" id="volumeBar"></div>
+</div>
+<div class="record-hint">录音完成后自动上传识别，支持多人对话场景</div>
+</div>
+</div>
+
+<div class="panel-area" id="panel-upload">
+<div class="upload-area" id="uploadArea" onclick="document.getElementById('fileInput').click()">
+<div class="upload-icon">🎤</div>
+<h3>点击上传或拖拽音频文件</h3>
+<p>支持 mp3 / wav / m4a / ogg 格式</p>
+<div class="formats">推荐：清晰录音效果最佳，多人会议建议每人距离麦克风不超过 1 米</div>
+<input type="file" id="fileInput" accept="audio/*" onchange="handleFile(this.files[0])">
+</div>
+</div>
+
+<div class="status-bar" id="statusBar">
+<div class="status-text" id="statusText">⏳ 正在处理 <span class="highlight" id="statusFileName"></span> ...</div>
+<div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+</div>
+
+<div class="result-area" id="resultArea">
+
+<div class="result-tabs">
+<button class="tab-btn active" onclick="switchTab('transcript', this)">📝 逐字稿</button>
+<button class="tab-btn" onclick="switchTab('speakers', this)">👥 发言人分析</button>
+<button class="tab-btn" onclick="switchTab('summary', this)">📋 会议纪要</button>
+<button class="tab-btn" onclick="switchTab('fulltext', this)">📄 纯文本</button>
+</div>
+
+<div class="tab-content active" id="tab-transcript"><div id="transcriptContent"></div></div>
+<div class="tab-content" id="tab-speakers"><div id="speakersContent"></div></div>
+<div class="tab-content" id="tab-summary"><div id="summaryContent"></div></div>
+<div class="tab-content" id="tab-fulltext"><div id="fulltextContent"></div></div>
+
+</div>
+
+</div>
+
+<footer>Powered by WhisperX + pyannote · Speaker Diarization · 本地运行，数据安全</footer>
+
+<script>
+const SPEAKER_COLORS = [
+"#7c6df0", "#f06d6d", "#6dc8f0", "#6df0a0",
+"#f0c86d", "#c86df0", "#6df0dc", "#f06da8",
+"#a0f06d", "#f09a6d"
+];
+
+let mediaRecorder = null;
+let audioChunks = [];
+let isRecording = false;
+let recordTimer = null;
+let recordSeconds = 0;
+let audioContext = null;
+let analyser = null;
+let volumeAnim = null;
+
+// ====== Input mode switch ======
+function switchInput(mode) {
+document.querySelectorAll(".toggle-btn").forEach(b => b.classList.remove("active"));
+document.querySelectorAll(".panel-area").forEach(p => p.classList.remove("active"));
+if (mode === "record") {
+document.getElementById("toggleRecord").classList.add("active");
+document.getElementById("panel-record").classList.add("active");
+} else {
+document.getElementById("toggleUpload").classList.add("active");
+document.getElementById("panel-upload").classList.add("active");
+}
+document.getElementById("resultArea").classList.remove("active");
+}
+
+// ====== Recording ======
+async function toggleRecording() {
+const btn = document.getElementById("recordBtn");
+const area = document.getElementById("recordArea");
+const timer = document.getElementById("recordTimer");
+const status = document.getElementById("recordStatus");
+const vbar = document.getElementById("volumeBar");
+
+if (!isRecording) {
+try {
+const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+mediaRecorder = new MediaRecorder(stream, {
+mimeType: MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm'
+});
+
+audioChunks = [];
+mediaRecorder.ondataavailable = e => {
+if (e.data.size > 0) audioChunks.push(e.data);
+};
+
+mediaRecorder.onstop = () => {
+const blob = new Blob(audioChunks, { type: 'audio/webm' });
+stream.getTracks().forEach(t => t.stop());
+if (volumeAnim) cancelAnimationFrame(volumeAnim);
+vbar.style.width = "0%";
+sendRecordedAudio(blob);
+};
+
+mediaRecorder.start(100);
+
+// Volume meter
+audioContext = new AudioContext();
+const source = audioContext.createMediaStreamSource(stream);
+analyser = audioContext.createAnalyser();
+analyser.fftSize = 256;
+source.connect(analyser);
+updateVolume();
+
+// Timer
+isRecording = true;
+recordSeconds = 0;
+recordTimer = setInterval(() => {
+recordSeconds++;
+timer.textContent = formatTime(recordSeconds);
+}, 1000);
+
+btn.classList.add("recording");
+btn.textContent = "⏹";
+area.classList.add("recording");
+timer.classList.add("recording");
+vbar.classList.add("recording");
+status.textContent = "正在录音，点击停止";
+} catch (err) {
+status.textContent = `❌ ${err.message}`;
+}
+} else {
+// Stop
+mediaRecorder.stop();
+if (audioContext) audioContext.close();
+
+isRecording = false;
+clearInterval(recordTimer);
+
+btn.classList.remove("recording");
+btn.textContent = "🎤";
+area.classList.remove("recording");
+timer.classList.remove("recording");
+vbar.classList.remove("recording");
+status.textContent = "⏳ 正在处理录音...";
+}
+}
+
+function updateVolume() {
+if (!analyser) return;
+const data = new Uint8Array(analyser.frequencyBinCount);
+analyser.getByteFrequencyData(data);
+const avg = data.reduce((a, b) => a + b, 0) / data.length;
+const pct = Math.min(100, (avg / 128) * 100);
+document.getElementById("volumeBar").style.width = `${pct}%`;
+volumeAnim = requestAnimationFrame(updateVolume);
+}
+
+function sendRecordedAudio(blob) {
+const statusBar = document.getElementById("statusBar");
+const resultArea = document.getElementById("resultArea");
+const statusText = document.getElementById("statusText");
+const progressBar = document.getElementById("progressBar");
+
+statusBar.classList.add("active");
+resultArea.classList.remove("active");
+
+const dur = recordSeconds;
+const name = `录音_${dur}秒.webm`;
+const fileNameEl = document.getElementById("statusFileName");
+if (fileNameEl) fileNameEl.textContent = name;
+statusText.innerHTML = `⏳ 正在处理 <span class="highlight">${name}</span> ...`;
+progressBar.style.width = "10%";
+
+const formData = new FormData();
+formData.append("file", blob, name);
+
+fetch("/api/transcribe", {
+method: "POST",
+body: formData
+})
+.then(r => r.json())
+.then(data => {
+progressBar.style.width = "100%";
+setTimeout(() => {
+statusBar.classList.remove("active");
+renderResult(data);
+resultArea.classList.add("active");
+document.getElementById("recordStatus").textContent = "✅ 处理完成，点击重新录音";
+}, 500);
+})
+.catch(err => {
+statusText.innerHTML = `❌ 处理失败：${err.message}`;
+progressBar.style.width = "0%";
+document.getElementById("recordStatus").textContent = "❌ 处理失败，请重试";
+});
+}
+
+// ====== File upload ======
+function handleFile(file) {
+if (!file) return;
+document.getElementById("panel-upload").classList.remove("active");
+const statusBar = document.getElementById("statusBar");
+const resultArea = document.getElementById("resultArea");
+
+statusBar.classList.add("active");
+resultArea.classList.remove("active");
+
+const fnEl = document.getElementById("statusFileName");
+if (fnEl) fnEl.textContent = file.name;
+document.getElementById("statusText").innerHTML = `⏳ 正在上传 <span class="highlight">${file.name}</span> ...`;
+document.getElementById("progressBar").style.width = "10%";
+
+const formData = new FormData();
+formData.append("file", file);
+
+fetch("/api/transcribe", {
+method: "POST",
+body: formData
+})
+.then(r => r.json())
+.then(data => {
+document.getElementById("progressBar").style.width = "100%";
+setTimeout(() => {
+statusBar.classList.remove("active");
+document.getElementById("panel-upload").classList.add("active");
+renderResult(data);
+resultArea.classList.add("active");
+}, 500);
+})
+.catch(err => {
+document.getElementById("statusText").innerHTML = `❌ 处理失败：${err.message}`;
+document.getElementById("progressBar").style.width = "0%";
+document.getElementById("panel-upload").classList.add("active");
+});
+}
+
+// ====== Render ======
+function renderResult(data) {
+const segments = data.segments || [];
+const speakers = data.speakers || {};
+const summary = data.summary;
+const fullText = data.full_text || "";
+
+const statsHTML = `
+<div class="stats-grid">
+<div class="stat-card"><div class="stat-value">${segments.length}</div><div class="stat-label">语段</div></div>
+<div class="stat-card"><div class="stat-value">${Object.keys(speakers).length}</div><div class="stat-label">发言人</div></div>
+<div class="stat-card"><div class="stat-value">${data.device}</div><div class="stat-label">运行设备</div></div>
+<div class="stat-card"><div class="stat-value">${data.duration}s</div><div class="stat-label">处理耗时</div></div>
+</div>`;
+
+let transcriptHTML = statsHTML;
+for (const seg of segments) {
+const spkIdx = parseInt(seg.speaker.replace(/.*?(\d+)/, "$1")) || 0;
+const color = SPEAKER_COLORS[spkIdx % SPEAKER_COLORS.length];
+const timeStr = `${formatTime(seg.start)} → ${formatTime(seg.end)}`;
+transcriptHTML += `
+<div class="transcript-item">
+<div class="transcript-time">${timeStr}</div>
+<div class="transcript-speaker" style="background:${color}">${seg.speaker_label}</div>
+<div class="transcript-text">${seg.text}</div>
+</div>`;
+}
+document.getElementById("transcriptContent").innerHTML = transcriptHTML;
+
+const spkList = Object.entries(speakers);
+let speakersHTML = statsHTML;
+if (spkList.length === 0) {
+speakersHTML += '<div class="no-data">未能检测到说话人分离</div>';
+} else {
+for (let i = 0; i < spkList.length; i++) {
+const [name, info] = spkList[i];
+const color = SPEAKER_COLORS[i % SPEAKER_COLORS.length];
+speakersHTML += `
+<div class="speaker-card" style="border-color:${color}">
+<div class="speaker-name" style="color:${color}">${name}</div>
+<div class="speaker-stats">🎤 说话时长：${info.total_duration}秒</div>
+<div class="speaker-text">${info.total_text.substring(0, 200)}${info.total_text.length > 200 ? '...' : ''}</div>
+</div>`;
+}
+}
+document.getElementById("speakersContent").innerHTML = speakersHTML;
+
+let summaryHTML = statsHTML;
+if (summary) {
+summaryHTML += `<div class="summary-box">${summary.replace(/\n/g, '<br>').replace(/(\d+\.\s)/g, '<br>$1')}</div>`;
+summaryHTML += '<button class="btn-download" onclick="downloadSummary()">📥 下载会议纪要</button>';
+} else {
+summaryHTML += `<div class="no-data">
+<p style="margin-bottom:12px">💡 未配置 LLM API，无法自动生成会议纪要</p>
+<p style="font-size:13px;color:#555">设置环境变量 LLM_API_KEY 和 LLM_API_URL 即可开启纪要生成</p>
+</div>`;
+}
+document.getElementById("summaryContent").innerHTML = summaryHTML;
+
+let fullTextHTML = statsHTML;
+if (fullText) {
+fullTextHTML += `<div class="fulltext-box">${fullText
+.replace(/</g, "&lt;")
+.replace(/>/g, "&gt;")
+.replace(/\[(.*?)\]/g, '<span class="speaker-tag">[$1]</span>')
+}</div>`;
+fullTextHTML += '<button class="btn-download" onclick="downloadFullText()">📥 下载全文</button>';
+}
+document.getElementById("fulltextContent").innerHTML = fullTextHTML;
+}
+
+function switchTab(tabId, btn) {
+document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+document.querySelectorAll(".tab-content").forEach(t => t.classList.remove("active"));
+btn.classList.add("active");
+document.getElementById(`tab-${tabId}`).classList.add("active");
+}
+
+function formatTime(sec) {
+const m = Math.floor(sec / 60);
+const s = Math.floor(sec % 60);
+return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function downloadSummary() {
+const el = document.querySelector(".summary-box");
+if (!el) return;
+const text = el.innerText;
+const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+const a = document.createElement("a");
+a.href = URL.createObjectURL(blob);
+a.download = "会议纪要.txt";
+a.click();
+}
+
+function downloadFullText() {
+const el = document.querySelector(".fulltext-box");
+if (!el) return;
+const text = el.innerText;
+const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+const a = document.createElement("a");
+a.href = URL.createObjectURL(blob);
+a.download = "会议全文.txt";
+a.click();
+}
+
+// drag & drop for upload
+const uploadArea = document.getElementById("uploadArea");
+uploadArea.addEventListener("dragover", e => { e.preventDefault(); uploadArea.classList.add("dragover"); });
+uploadArea.addEventListener("dragleave", () => uploadArea.classList.remove("dragover"));
+uploadArea.addEventListener("drop", e => {
+e.preventDefault();
+uploadArea.classList.remove("dragover");
+const file = e.dataTransfer.files[0];
+if (file) handleFile(file);
+});
+</script>
+</body>
+</html>
